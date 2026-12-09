@@ -42,6 +42,11 @@
   li a:hover { color: var(--accent); }
   .meta { color: var(--muted); font-size: 12.5px; margin-top: .15rem; }
   .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 0 .45rem; margin-left: .35rem; color: var(--muted); }
+  .badges { display: flex; gap: .35rem; margin-top: .4rem; flex-wrap: wrap; }
+  .badge { font-size: 11.5px; border-radius: 99px; padding: .05rem .5rem; border: 1px solid var(--line); color: var(--muted); }
+  .badge.ok { color: var(--green); border-color: var(--green); }
+  .badge.bad { color: var(--red); border-color: var(--red); }
+  .badge.warn { color: #d29922; border-color: #d29922; }
   .actions { display: flex; gap: .4rem; align-items: center; flex-shrink: 0; }
   .empty { color: var(--muted); justify-content: center; padding: 2rem; }
   #toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem 1rem; box-shadow: 0 8px 24px #0006; display: none; }
@@ -110,6 +115,7 @@ function el(tag, props = {}, ...kids) {
 async function load() {
   $('refresh').disabled = true;
   try {
+    details.clear();
     data = await Promise.all(SECTIONS.map(([, q]) =>
       gh('/search/issues?per_page=100&sort=updated&q=' + encodeURIComponent(`is:pr is:open archived:false ${q}`)).then(r => r.items)));
     $('setup').hidden = true;
@@ -132,10 +138,49 @@ function render() {
   $('list').replaceChildren(...(items.length ? items.map(row) : [el('li', { className: 'card empty', textContent: 'Nothing here 🎉' })]));
 }
 
+// PR detail + CI, fetched once per PR per load and shared across tabs.
+const details = new Map();
+function detail(owner, repo, n) {
+  const key = `${owner}/${repo}#${n}`;
+  if (!details.has(key)) details.set(key, (async () => {
+    const pr = await gh(`/repos/${owner}/${repo}/pulls/${n}`);
+    const [checks, status] = await Promise.all([
+      gh(`/repos/${owner}/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`),
+      gh(`/repos/${owner}/${repo}/commits/${pr.head.sha}/status`),
+    ]);
+    return { pr, runs: checks.check_runs || [], statuses: status.statuses || [] };
+  })());
+  return details.get(key);
+}
+
+// ponytail: mergeable is computed lazily by GitHub; 'unknown' just means "refresh in a bit".
+const MERGE = {
+  clean: ['Ready to merge', 'ok'], unstable: ['Mergeable, checks failing', 'warn'], has_hooks: ['Ready to merge', 'ok'],
+  blocked: ['Blocked', 'bad'], behind: ['Behind base', 'warn'], dirty: ['Conflicts', 'bad'],
+  draft: ['Draft', ''], unknown: ['Checking mergeability…', ''],
+};
+
+function ciBadge(runs, statuses) {
+  const states = [
+    ...runs.map(r => r.status !== 'completed' ? 'pending' : ['success', 'neutral', 'skipped'].includes(r.conclusion) ? 'ok' : 'bad'),
+    ...statuses.map(s => s.state === 'success' ? 'ok' : s.state === 'pending' ? 'pending' : 'bad'),
+  ];
+  if (!states.length) return ['No CI', ''];
+  const bad = states.filter(x => x === 'bad').length, pending = states.filter(x => x === 'pending').length;
+  if (bad) return [`CI failing (${bad}/${states.length})`, 'bad'];
+  if (pending) return [`CI running (${pending}/${states.length})`, 'warn'];
+  return [`CI passing (${states.length})`, 'ok'];
+}
+
 function row(pr) {
   const [owner, repo] = pr.repository_url.split('/').slice(-2);
   const method = el('select', { title: 'Merge method' },
     ...['squash', 'merge', 'rebase'].map(m => el('option', { value: m, textContent: m })));
+  const badges = el('div', { className: 'badges' }, el('span', { className: 'badge', textContent: 'Loading status…' }));
+  const badge = ([text, cls]) => el('span', { className: 'badge ' + cls, textContent: text });
+  detail(owner, repo, pr.number).then(({ pr: full, runs, statuses }) => {
+    badges.replaceChildren(badge(ciBadge(runs, statuses)), badge(MERGE[full.mergeable_state] || [full.mergeable_state, '']));
+  }, e => badges.replaceChildren(badge([`Status unavailable: ${e.message}`, 'bad'])));
   const btn = el('button', { className: 'merge', textContent: 'Merge', disabled: pr.draft, title: pr.draft ? 'Draft PRs cannot be merged' : '' });
   btn.onclick = async () => {
     btn.disabled = true;
@@ -157,7 +202,8 @@ function row(pr) {
     el('div', { className: 'body' },
       el('a', { href: pr.html_url, target: '_blank', rel: 'noopener', textContent: pr.title }),
       ...(pr.draft ? [el('span', { className: 'tag', textContent: 'draft' })] : []),
-      el('div', { className: 'meta', textContent: `${owner}/${repo}#${pr.number} · ${pr.user.login} · updated ${new Date(pr.updated_at).toLocaleDateString()}` })),
+      el('div', { className: 'meta', textContent: `${owner}/${repo}#${pr.number} · ${pr.user.login} · updated ${new Date(pr.updated_at).toLocaleDateString()}` }),
+      badges),
     el('div', { className: 'actions' }, method, btn));
 }
 
