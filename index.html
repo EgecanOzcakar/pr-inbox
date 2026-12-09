@@ -180,6 +180,10 @@ function row(pr) {
   const badge = ([text, cls]) => el('span', { className: 'badge ' + cls, textContent: text });
   detail(owner, repo, pr.number).then(({ pr: full, runs, statuses }) => {
     badges.replaceChildren(badge(ciBadge(runs, statuses)), badge(MERGE[full.mergeable_state] || [full.mergeable_state, '']));
+    if (full.mergeable_state === 'dirty' || full.mergeable_state === 'blocked') {
+      btn.disabled = true;
+      btn.title = full.mergeable_state === 'dirty' ? 'Resolve conflicts first' : 'Blocked by branch protection (reviews or required checks)';
+    }
   }, e => badges.replaceChildren(badge([`Status unavailable: ${e.message}`, 'bad'])));
   const btn = el('button', { className: 'merge', textContent: 'Merge', disabled: pr.draft, title: pr.draft ? 'Draft PRs cannot be merged' : '' });
   btn.onclick = async () => {
