@@ -83,8 +83,8 @@
 <script>
 const $ = id => document.getElementById(id);
 const SECTIONS = [
-  ['Review requested', 'review-requested:@me'],
   ['Mine', 'author:@me'],
+  ['Review requested', 'review-requested:@me'],
   ['Assigned', 'assignee:@me'],
 ];
 let token = localStorage.getItem('gh_token') || '';
