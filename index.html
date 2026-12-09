@@ -138,10 +138,13 @@ function row(pr) {
     ...['squash', 'merge', 'rebase'].map(m => el('option', { value: m, textContent: m })));
   const btn = el('button', { className: 'merge', textContent: 'Merge', disabled: pr.draft, title: pr.draft ? 'Draft PRs cannot be merged' : '' });
   btn.onclick = async () => {
-    if (!confirm(`${method.value} ${owner}/${repo}#${pr.number}?\n\n${pr.title}`)) return;
-    btn.disabled = true; btn.textContent = 'Merging…';
+    btn.disabled = true;
     try {
-      await gh(`/repos/${owner}/${repo}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: method.value }) });
+      // Pin the merge to the head we show; GitHub rejects it if new commits land after confirming.
+      const { head } = await gh(`/repos/${owner}/${repo}/pulls/${pr.number}`);
+      if (!confirm(`${method.value} ${owner}/${repo}#${pr.number} at ${head.sha.slice(0, 7)}?\n\n${pr.title}`)) { btn.disabled = false; return; }
+      btn.textContent = 'Merging…';
+      await gh(`/repos/${owner}/${repo}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: method.value, sha: head.sha }) });
       toast(`Merged ${repo}#${pr.number}`);
       data = data.map(list => list.filter(p => p.id !== pr.id));
       render();
