@@ -196,7 +196,7 @@ function ciBadge(runs, statuses) {
 function row(pr) {
   const [owner, repo] = pr.repository_url.split('/').slice(-2);
   const method = el('select', { title: 'Merge method' },
-    ...['squash', 'merge', 'rebase'].map(m => el('option', { value: m, textContent: m })));
+    ...['merge', 'squash', 'rebase'].map(m => el('option', { value: m, textContent: m })));
   const badges = el('div', { className: 'badges' }, el('span', { className: 'badge', textContent: 'Loading status…' }));
   const badge = ([text, cls]) => el('span', { className: 'badge ' + cls, textContent: text });
   detail(owner, repo, pr.number).then(({ pr: full, runs, statuses }) => {
