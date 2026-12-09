@@ -143,7 +143,13 @@ const details = new Map();
 function detail(owner, repo, n) {
   const key = `${owner}/${repo}#${n}`;
   if (!details.has(key)) details.set(key, (async () => {
-    const pr = await gh(`/repos/${owner}/${repo}/pulls/${n}`);
+    // GitHub recomputes mergeability in the background (e.g. after another PR merges); poll briefly while 'unknown'.
+    let pr;
+    for (let i = 0; i < 5; i++) {
+      pr = await gh(`/repos/${owner}/${repo}/pulls/${n}`);
+      if (pr.mergeable_state !== 'unknown') break;
+      await new Promise(r => setTimeout(r, 2000));
+    }
     const [checks, status] = await Promise.all([
       gh(`/repos/${owner}/${repo}/commits/${pr.head.sha}/check-runs?per_page=100`),
       gh(`/repos/${owner}/${repo}/commits/${pr.head.sha}/status`),
@@ -196,6 +202,7 @@ function row(pr) {
       await gh(`/repos/${owner}/${repo}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: method.value, sha: head.sha }) });
       toast(`Merged ${repo}#${pr.number}`);
       data = data.map(list => list.filter(p => p.id !== pr.id));
+      details.clear(); // the base branch moved, so every other PR's status may have changed
       render();
     } catch (e) {
       toast(`Can't merge: ${e.message}`, true);
