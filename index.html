@@ -42,6 +42,9 @@
   li a:hover { color: var(--accent); }
   .meta { color: var(--muted); font-size: 12.5px; margin-top: .15rem; }
   .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 0 .45rem; margin-left: .35rem; color: var(--muted); }
+  details.desc { margin-top: .5rem; }
+  details.desc summary { cursor: pointer; color: var(--muted); font-size: 12.5px; width: fit-content; }
+  details.desc div { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .4rem; padding: .6rem .75rem; border-left: 3px solid var(--line); color: var(--text); font-size: 13px; max-height: 320px; overflow: auto; }
   .badges { display: flex; gap: .35rem; margin-top: .4rem; flex-wrap: wrap; }
   .badge { font-size: 11.5px; border-radius: 99px; padding: .05rem .5rem; border: 1px solid var(--line); color: var(--muted); }
   .badge.ok { color: var(--green); border-color: var(--green); }
@@ -214,7 +217,11 @@ function row(pr) {
       el('a', { href: pr.html_url, target: '_blank', rel: 'noopener', textContent: pr.title }),
       ...(pr.draft ? [el('span', { className: 'tag', textContent: 'draft' })] : []),
       el('div', { className: 'meta', textContent: `${owner}/${repo}#${pr.number} · ${pr.user.login} · updated ${new Date(pr.updated_at).toLocaleDateString()}` }),
-      badges),
+      badges,
+      // ponytail: plain text, not rendered markdown — no HTML from PR bodies on a page holding a token.
+      pr.body?.trim()
+        ? el('details', { className: 'desc' }, el('summary', { textContent: 'Description' }), el('div', { textContent: pr.body.trim() }))
+        : el('div', { className: 'meta', textContent: 'No description' })),
     el('div', { className: 'actions' }, method, btn));
 }
 
