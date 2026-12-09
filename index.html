@@ -31,7 +31,9 @@
   #setup .row { display: flex; gap: .5rem; }
   #setup input { flex: 1; font: inherit; padding: .5rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
   .hint { color: var(--muted); font-size: 12.5px; margin: .6rem 0 0; }
-  nav { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+  .bar { display: flex; align-items: flex-end; gap: 1rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+  .bar select { margin-left: auto; margin-bottom: .4rem; max-width: 45%; }
+  nav { display: flex; gap: .25rem; }
   nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: .6rem .8rem; }
   nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
   .count { background: var(--line); border-radius: 99px; padding: 0 .45rem; font-size: 12px; margin-left: .3rem; }
@@ -77,7 +79,10 @@
   </section>
 
   <section id="inbox" hidden>
-    <nav role="tablist" id="tabs"></nav>
+    <div class="bar">
+      <nav role="tablist" id="tabs"></nav>
+      <select id="repo" aria-label="Filter by repository"></select>
+    </div>
     <ul id="list"></ul>
   </section>
 </main>
@@ -91,7 +96,9 @@ const SECTIONS = [
   ['Assigned', 'assignee:@me'],
 ];
 let token = localStorage.getItem('gh_token') || '';
-let data = [], active = 0;
+let data = [], active = 0, repoFilter = localStorage.getItem('repo_filter') || '';
+const repoOf = pr => pr.repository_url.split('/').slice(-2).join('/');
+const visible = list => repoFilter ? list.filter(pr => repoOf(pr) === repoFilter) : list;
 
 async function gh(path, opts = {}) {
   const r = await fetch('https://api.github.com' + path, {
@@ -132,12 +139,17 @@ async function load() {
 }
 
 function render() {
+  const repos = [...new Set(data.flat().map(repoOf))].sort();
+  if (repoFilter && !repos.includes(repoFilter)) repoFilter = '';
+  $('repo').replaceChildren(el('option', { value: '', textContent: `All repos (${repos.length})` }),
+    ...repos.map(r => el('option', { value: r, textContent: r })));
+  $('repo').value = repoFilter;
   $('tabs').replaceChildren(...SECTIONS.map(([title], i) => {
-    const b = el('button', { role: 'tab', onclick: () => { active = i; render(); } }, title, el('span', { className: 'count', textContent: data[i].length }));
+    const b = el('button', { role: 'tab', onclick: () => { active = i; render(); } }, title, el('span', { className: 'count', textContent: visible(data[i]).length }));
     b.setAttribute('aria-selected', i === active);
     return b;
   }));
-  const items = data[active];
+  const items = visible(data[active]);
   $('list').replaceChildren(...(items.length ? items.map(row) : [el('li', { className: 'card empty', textContent: 'Nothing here 🎉' })]));
 }
 
@@ -233,6 +245,7 @@ $('load').onclick = () => {
 };
 $('token').onkeydown = e => e.key === 'Enter' && $('load').click();
 $('refresh').onclick = load;
+$('repo').onchange = e => { repoFilter = e.target.value; localStorage.setItem('repo_filter', repoFilter); render(); };
 $('signout').onclick = () => {
   localStorage.removeItem('gh_token'); token = '';
   $('token').value = ''; $('setup').hidden = false;
