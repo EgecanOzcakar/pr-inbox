@@ -5,72 +5,173 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>PR inbox</title>
 <style>
-  body { font: 15px/1.5 system-ui, sans-serif; max-width: 860px; margin: 2rem auto; padding: 0 1rem; color: #1f2328; }
-  input { width: 100%; padding: .5rem; font: inherit; box-sizing: border-box; }
-  button { margin-top: .5rem; padding: .5rem 1rem; font: inherit; cursor: pointer; }
-  .hint { color: #59636e; font-size: 13px; }
-  h2 { margin-top: 2rem; font-size: 17px; }
-  li { margin: .4rem 0; }
-  .meta { color: #59636e; font-size: 13px; }
-  .err { color: #d1242f; }
+  :root {
+    --bg: #0d1117; --panel: #161b22; --line: #2a313c; --text: #e6edf3; --muted: #8b949e;
+    --accent: #7c5cff; --green: #2ea043; --red: #f85149; --radius: 12px;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root { --bg: #f6f8fa; --panel: #fff; --line: #d8dee4; --text: #1f2328; --muted: #59636e; color-scheme: light; }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 system-ui, -apple-system, sans-serif; }
+  main { max-width: 900px; margin: 0 auto; padding: 2.5rem 1.25rem 4rem; }
+  header { display: flex; align-items: center; gap: .75rem; margin-bottom: 1.5rem; }
+  header h1 { font-size: 22px; margin: 0; letter-spacing: -.01em; }
+  .logo { width: 32px; height: 32px; border-radius: 9px; background: linear-gradient(135deg, var(--accent), #22c1c3); display: grid; place-items: center; color: #fff; font-weight: 700; }
+  header .spacer { flex: 1; }
+  button { font: inherit; border: 1px solid var(--line); background: var(--panel); color: var(--text); padding: .45rem .9rem; border-radius: 8px; cursor: pointer; }
+  button:hover:not(:disabled) { border-color: var(--muted); }
+  button:disabled { opacity: .5; cursor: default; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.merge { background: var(--green); border-color: var(--green); color: #fff; padding: .3rem .75rem; }
+  select { font: inherit; background: var(--panel); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: .3rem .4rem; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 1.25rem; }
+  #setup label { font-weight: 600; display: block; margin-bottom: .4rem; }
+  #setup .row { display: flex; gap: .5rem; }
+  #setup input { flex: 1; font: inherit; padding: .5rem .7rem; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
+  .hint { color: var(--muted); font-size: 12.5px; margin: .6rem 0 0; }
+  nav { display: flex; gap: .25rem; margin: 0 0 1rem; border-bottom: 1px solid var(--line); }
+  nav button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); padding: .6rem .8rem; }
+  nav button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+  .count { background: var(--line); border-radius: 99px; padding: 0 .45rem; font-size: 12px; margin-left: .3rem; }
+  ul { list-style: none; margin: 0; padding: 0; display: grid; gap: .6rem; }
+  li { display: flex; align-items: center; gap: 1rem; padding: .9rem 1rem; }
+  li .body { flex: 1; min-width: 0; }
+  li a { color: var(--text); font-weight: 600; text-decoration: none; }
+  li a:hover { color: var(--accent); }
+  .meta { color: var(--muted); font-size: 12.5px; margin-top: .15rem; }
+  .tag { font-size: 11px; border: 1px solid var(--line); border-radius: 99px; padding: 0 .45rem; margin-left: .35rem; color: var(--muted); }
+  .actions { display: flex; gap: .4rem; align-items: center; flex-shrink: 0; }
+  .empty { color: var(--muted); justify-content: center; padding: 2rem; }
+  #toast { position: fixed; bottom: 1.25rem; left: 50%; transform: translateX(-50%); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .6rem 1rem; box-shadow: 0 8px 24px #0006; display: none; }
+  #toast.err { border-color: var(--red); color: var(--red); }
+  [hidden] { display: none !important; }
 </style>
 </head>
 <body>
-<h1>PR inbox</h1>
-<label for="token">Paste a GitHub token</label>
-<input id="token" type="password" autocomplete="off">
-<p class="hint">Classic token with <code>repo</code> and <code>read:org</code> scopes is simplest. For orgs using SAML SSO, click "Configure SSO" next to the token and authorize each org. The token stays in this browser only.</p>
-<button id="load">Load PRs</button>
-<div id="out"></div>
+<main>
+  <header>
+    <div class="logo" aria-hidden="true">⇄</div>
+    <h1>PR inbox</h1>
+    <div class="spacer"></div>
+    <button id="refresh" hidden>Refresh</button>
+    <button id="signout" hidden>Forget token</button>
+  </header>
+
+  <section id="setup" class="card">
+    <label for="token">Paste a GitHub token</label>
+    <div class="row">
+      <input id="token" type="password" autocomplete="off" placeholder="ghp_…">
+      <button id="load" class="primary">Load PRs</button>
+    </div>
+    <p class="hint">Classic token with <code>repo</code> and <code>read:org</code> scopes is simplest. For orgs using SAML SSO, click "Configure SSO" next to the token and authorize each org. The token stays in this browser only.</p>
+  </section>
+
+  <section id="inbox" hidden>
+    <nav role="tablist" id="tabs"></nav>
+    <ul id="list"></ul>
+  </section>
+</main>
+<div id="toast" role="status"></div>
+
 <script>
-const tokenEl = document.getElementById('token');
-const out = document.getElementById('out');
-tokenEl.value = localStorage.getItem('gh_token') || '';
-
+const $ = id => document.getElementById(id);
 const SECTIONS = [
-  ['Review requested', 'is:pr is:open review-requested:@me archived:false'],
-  ['Mine', 'is:pr is:open author:@me archived:false'],
-  ['Assigned', 'is:pr is:open assignee:@me archived:false'],
+  ['Review requested', 'review-requested:@me'],
+  ['Mine', 'author:@me'],
+  ['Assigned', 'assignee:@me'],
 ];
+let token = localStorage.getItem('gh_token') || '';
+let data = [], active = 0;
 
-async function search(q, token) {
-  const r = await fetch('https://api.github.com/search/issues?per_page=100&sort=updated&q=' + encodeURIComponent(q), {
-    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json' },
+async function gh(path, opts = {}) {
+  const r = await fetch('https://api.github.com' + path, {
+    ...opts,
+    headers: { Authorization: 'Bearer ' + token, Accept: 'application/vnd.github+json', ...(opts.body && { 'Content-Type': 'application/json' }) },
   });
-  if (!r.ok) throw new Error(r.status + ' ' + (await r.json()).message);
-  return (await r.json()).items;
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.message || r.status);
+  return body;
 }
 
-function el(tag, text) { const e = document.createElement(tag); if (text) e.textContent = text; return e; }
+function toast(msg, err) {
+  const t = $('toast');
+  t.textContent = msg; t.className = err ? 'err' : ''; t.style.display = 'block';
+  clearTimeout(toast.t); toast.t = setTimeout(() => t.style.display = 'none', 4000);
+}
 
-document.getElementById('load').onclick = async () => {
-  const token = tokenEl.value.trim();
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids);
+  return e;
+}
+
+async function load() {
+  $('refresh').disabled = true;
+  try {
+    data = await Promise.all(SECTIONS.map(([, q]) =>
+      gh('/search/issues?per_page=100&sort=updated&q=' + encodeURIComponent(`is:pr is:open archived:false ${q}`)).then(r => r.items)));
+    $('setup').hidden = true;
+    $('inbox').hidden = $('refresh').hidden = $('signout').hidden = false;
+    render();
+  } catch (e) {
+    toast('Failed: ' + e.message, true);
+  } finally {
+    $('refresh').disabled = false;
+  }
+}
+
+function render() {
+  $('tabs').replaceChildren(...SECTIONS.map(([title], i) => {
+    const b = el('button', { role: 'tab', onclick: () => { active = i; render(); } }, title, el('span', { className: 'count', textContent: data[i].length }));
+    b.setAttribute('aria-selected', i === active);
+    return b;
+  }));
+  const items = data[active];
+  $('list').replaceChildren(...(items.length ? items.map(row) : [el('li', { className: 'card empty', textContent: 'Nothing here 🎉' })]));
+}
+
+function row(pr) {
+  const [owner, repo] = pr.repository_url.split('/').slice(-2);
+  const method = el('select', { title: 'Merge method' },
+    ...['squash', 'merge', 'rebase'].map(m => el('option', { value: m, textContent: m })));
+  const btn = el('button', { className: 'merge', textContent: 'Merge', disabled: pr.draft, title: pr.draft ? 'Draft PRs cannot be merged' : '' });
+  btn.onclick = async () => {
+    if (!confirm(`${method.value} ${owner}/${repo}#${pr.number}?\n\n${pr.title}`)) return;
+    btn.disabled = true; btn.textContent = 'Merging…';
+    try {
+      await gh(`/repos/${owner}/${repo}/pulls/${pr.number}/merge`, { method: 'PUT', body: JSON.stringify({ merge_method: method.value }) });
+      toast(`Merged ${repo}#${pr.number}`);
+      data = data.map(list => list.filter(p => p.id !== pr.id));
+      render();
+    } catch (e) {
+      toast(`Can't merge: ${e.message}`, true);
+      btn.disabled = false; btn.textContent = 'Merge';
+    }
+  };
+  return el('li', { className: 'card' },
+    el('div', { className: 'body' },
+      el('a', { href: pr.html_url, target: '_blank', rel: 'noopener', textContent: pr.title }),
+      ...(pr.draft ? [el('span', { className: 'tag', textContent: 'draft' })] : []),
+      el('div', { className: 'meta', textContent: `${owner}/${repo}#${pr.number} · ${pr.user.login} · updated ${new Date(pr.updated_at).toLocaleDateString()}` })),
+    el('div', { className: 'actions' }, method, btn));
+}
+
+$('load').onclick = () => {
+  token = $('token').value.trim();
   if (!token) return;
   localStorage.setItem('gh_token', token);
-  out.textContent = 'Loading…';
-  try {
-    const results = await Promise.all(SECTIONS.map(([, q]) => search(q, token)));
-    out.textContent = '';
-    SECTIONS.forEach(([title], i) => {
-      out.append(el('h2', `${title} (${results[i].length})`));
-      const ul = el('ul');
-      for (const pr of results[i]) {
-        const li = el('li');
-        const a = el('a', pr.title);
-        a.href = pr.html_url; a.target = '_blank'; a.rel = 'noopener';
-        const repo = pr.repository_url.split('/').slice(-2).join('/');
-        const meta = el('div', `${repo}#${pr.number} · ${pr.user.login} · updated ${new Date(pr.updated_at).toLocaleDateString()}${pr.draft ? ' · draft' : ''}`);
-        meta.className = 'meta';
-        li.append(a, meta);
-        ul.append(li);
-      }
-      out.append(ul);
-    });
-  } catch (e) {
-    out.innerHTML = '';
-    out.append(Object.assign(el('p', 'Failed: ' + e.message), { className: 'err' }));
-  }
+  load();
 };
+$('token').onkeydown = e => e.key === 'Enter' && $('load').click();
+$('refresh').onclick = load;
+$('signout').onclick = () => {
+  localStorage.removeItem('gh_token'); token = '';
+  $('token').value = ''; $('setup').hidden = false;
+  $('inbox').hidden = $('refresh').hidden = $('signout').hidden = true;
+};
+if (token) load();
 </script>
 </body>
 </html>
